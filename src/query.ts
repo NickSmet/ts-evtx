@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { parseResolvedEvents, readResolvedEvents } from './api';
+import { getStats, readResolvedEvents } from './api';
 import type { ResolvedEvent } from './api';
 
 type MessageMode = 'auto' | 'off' | object | string; // object is a MessageProvider; string is a DB path
@@ -334,7 +334,6 @@ class EvtxQueryImpl implements EvtxQuery {
 
   async stats(): Promise<any> {
     // Basic: return stats for the first input
-    const { getStats } = await import('./api');
     const first = this.inputs[0];
     return getStats(first);
   }
