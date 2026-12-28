@@ -79,3 +79,13 @@ describe('a value cut off by the end of the data', () => {
     expect(position).toBe(4);
   });
 });
+
+describe('SYSTEMTIME substitutions', () => {
+  it('are read as UTC whatever the local time zone is', () => {
+    expect(new Date(2025, 5, 3).getTimezoneOffset()).not.toBe(0); // set in jest.config.cjs
+    const fields = [2025, 6, 2, 3, 1, 42, 15, 7]; // the third one is the day of the week
+    const bytes = fields.flatMap((v) => [v & 0xff, v >> 8]);
+    const [value] = parseAll(bytes, [[VariantType.SystemTime, 16]]).values;
+    expect((value as Date).toISOString()).toBe('2025-06-03T01:42:15.007Z');
+  });
+});

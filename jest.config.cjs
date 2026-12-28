@@ -1,3 +1,6 @@
+// A zone that is never UTC, so code that depends on the local time zone fails here and in CI alike.
+process.env.TZ = 'Asia/Tokyo';
+
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',

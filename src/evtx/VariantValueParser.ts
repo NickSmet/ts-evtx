@@ -349,8 +349,9 @@ export class VariantValueParser {
     const second = this.r.u16le();
     const milliseconds = this.r.u16le();
     
-    // JavaScript Date constructor uses 0-based months
-    return new Date(year, month - 1, day, hour, minute, second, milliseconds);
+    // SYSTEMTIME carries no time zone. Read it as UTC, so the result does not depend on the machine
+    // that parses the log. JavaScript months are 0-based.
+    return new Date(Date.UTC(year, month - 1, day, hour, minute, second, milliseconds));
   }
 
   private parseSid(): string {
