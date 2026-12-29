@@ -121,10 +121,9 @@ export class VariantValueParser {
           break;
 
         case VariantType.Boolean:
-          // Boolean is typically 1 byte, non-zero = true
-          const boolValue = this.r.u8();
-          value = boolValue !== 0;
-          consumedBytes = 1;
+          // A Windows BOOL is 32 bits wide. One byte is only a fallback for other or unknown sizes.
+          consumedBytes = expectedLength === 4 ? 4 : 1;
+          value = (consumedBytes === 4 ? this.r.u32le() : this.r.u8()) !== 0;
           break;
 
         case VariantType.Binary:
@@ -146,10 +145,9 @@ export class VariantValueParser {
           break;
 
         case VariantType.Size:
-          // Size is typically a pointer-sized value (4 or 8 bytes)
-          // For EVTX, typically 4 bytes
-          value = this.r.u32le();
-          consumedBytes = 4;
+          // Pointer-sized: 8 bytes when written by a 64-bit process, otherwise 4
+          consumedBytes = expectedLength === 8 ? 8 : 4;
+          value = consumedBytes === 8 ? this.r.u64le() : this.r.u32le();
           break;
 
         case VariantType.FileTime:
@@ -219,19 +217,29 @@ export class VariantValueParser {
       // Validate expected length if provided
       if (expectedLength !== undefined && consumedBytes !== expectedLength) {
         this._log.warn(`VariantType 0x${(type as number).toString(16)}: expected ${expectedLength} bytes, consumed ${consumedBytes} bytes`);
+        // Reading past the declared size means the value contains bytes of the next one.
+        if (consumedBytes > expectedLength) value = null;
+        // Values are packed back to back, so the declared size decides where the next one starts.
+        consumedBytes = this.skipTo(startPos + expectedLength) - startPos;
       }
 
     } catch (error) {
       this._log.error(`Error parsing VariantType 0x${(type as number).toString(16)}:`, error);
       // Try to recover by skipping expected bytes
       if (expectedLength !== undefined) {
-        this.r.seek(startPos + expectedLength);
-        consumedBytes = expectedLength;
+        consumedBytes = this.skipTo(startPos + expectedLength) - startPos;
       }
       value = null;
     }
 
     return { value, consumedBytes };
+  }
+
+  /** Move to `position`, or to the end of the data if a damaged record declares more than there is. */
+  private skipTo(position: number): number {
+    const target = Math.min(position, this.r.size);
+    this.r.seek(target);
+    return target;
   }
 
   private parseWString(): string {
@@ -341,8 +349,9 @@ export class VariantValueParser {
     const second = this.r.u16le();
     const milliseconds = this.r.u16le();
     
-    // JavaScript Date constructor uses 0-based months
-    return new Date(year, month - 1, day, hour, minute, second, milliseconds);
+    // SYSTEMTIME carries no time zone. Read it as UTC, so the result does not depend on the machine
+    // that parses the log. JavaScript months are 0-based.
+    return new Date(Date.UTC(year, month - 1, day, hour, minute, second, milliseconds));
   }
 
   private parseSid(): string {
